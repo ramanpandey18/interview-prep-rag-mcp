@@ -1,0 +1,38 @@
+services:
+  mcp:
+    build: .
+    command: ["python", "-m", "app.mcp_server"]
+    env_file: [.env]
+    environment:
+      # Bind all interfaces inside the container; the API reaches it via service DNS.
+      MCP_HOST: "0.0.0.0"
+      PROJECTS_DIR: "/ai-projects"
+    volumes:
+      - ragdata:/app/data
+      # Sibling repos read-only so container ingest sees the same corpus as local
+      # (READMEs + .py codebase). The image alone only contains corpus/.
+      - ../ai-content-studio:/ai-projects/ai-content-studio:ro
+      - ../customer-support-triage:/ai-projects/customer-support-triage:ro
+      - ../gemini-research-assistant:/ai-projects/gemini-research-assistant:ro
+      - ../research-agent:/ai-projects/research-agent:ro
+    ports:
+      - "8765:8765"
+
+  api:
+    build: .
+    depends_on: [mcp]
+    env_file: [.env]
+    environment:
+      MCP_URL_OVERRIDE: "http://mcp:8765/mcp"
+      PROJECTS_DIR: "/ai-projects"
+    volumes:
+      - ragdata:/app/data
+      - ../ai-content-studio:/ai-projects/ai-content-studio:ro
+      - ../customer-support-triage:/ai-projects/customer-support-triage:ro
+      - ../gemini-research-assistant:/ai-projects/gemini-research-assistant:ro
+      - ../research-agent:/ai-projects/research-agent:ro
+    ports:
+      - "8003:8003"
+
+volumes:
+  ragdata:

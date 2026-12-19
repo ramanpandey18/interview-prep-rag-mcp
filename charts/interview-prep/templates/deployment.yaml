@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+    spec:
+      containers:
+        - name: api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8003"]
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName }}
+          env:
+            # Same pod: MCP reachable on loopback.
+            - name: MCP_URL_OVERRIDE
+              value: "http://127.0.0.1:{{ .Values.service.mcpPort }}/mcp"
+          ports:
+            - containerPort: {{ .Values.service.apiPort }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+        - name: mcp
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "app.mcp_server"]
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName }}
+          env:
+            - name: MCP_HOST
+              value: "0.0.0.0"
+          ports:
+            - containerPort: {{ .Values.service.mcpPort }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+      volumes:
+        # Stretch-chart simplification: ephemeral shared data. Use a PVC for persistence.
+        - name: data
+          emptyDir: {}

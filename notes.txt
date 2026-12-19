@@ -1,0 +1,41 @@
+cd /Users/raman-wazirx/Documents/ai-projects/interview-prep-rag-mcp
+source .venv/bin/activate
+cp .env.example .env     # add your GOOGLE_API_KEY, then re-ingest for real answers
+python -m app.ingest
+uvicorn app.main:app --reload --port 8003   # UI: http://localhost:8003 · Swagger: /docs
+
+
+cd /Users/raman-wazirx/Documents/ai-projects/interview-prep-rag-mcp
+
+docker compose up -d --build                    # run (api :8003 + mcp :8765)
+docker compose run --rm api python -m app.ingest  # first time / corpus changed only
+open http://localhost:8003                      # UI
+
+curl http://localhost:8003/api/health           # test: health + MCP tools
+curl -X POST http://localhost:8003/api/chat -H 'Content-Type: application/json' \
+  -d '{"question":"How does ai-content-studio prevent infinite loops?","top_k":3}'
+.venv/bin/python -m pytest tests/ -q            # test: offline suite (host terminal)
+
+docker compose ps                               # status
+docker compose logs -f                          # logs
+docker compose down                             # stop + remove containers (keeps data volume)
+
+
+Python 3.11
+FastAPI
+Uvicorn
+Pydantic
+LangGraph
+LangChain
+Gemini chat model
+Gemini embedding model
+MCP Python SDK
+langchain-mcp-adapters
+ChromaDB
+SQLite
+HTML / CSS / JavaScript
+SSE
+pytest
+Docker
+Docker Compose
+Helm

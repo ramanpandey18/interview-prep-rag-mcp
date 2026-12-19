@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Interview Prep — RAG + MCP Assistant</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 860px; padding: 0 1rem; }
+  textarea, select, input { width: 100%; padding: .5rem; margin: .3rem 0 .8rem; }
+  button { padding: .5rem 1rem; margin-right: .5rem; cursor: pointer; }
+  .card { border: 1px solid #ddd; border-radius: 8px; padding: .8rem; margin: .6rem 0; }
+  .meta { color: #666; font-size: .85rem; }
+  #answer { white-space: pre-wrap; }
+  #history li { cursor: pointer; margin: .25rem 0; }
+  #history li:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<h1>Interview Prep — RAG Assistant</h1>
+<p class="meta">Answers come from retrieved chunks in your own project docs (with citations) — directly, or via the LangGraph agent calling MCP tools.
+<span id="health">health: …</span></p>
+
+<label>Question
+  <textarea id="q" rows="3" placeholder="e.g. How does customer-support-triage handle human handoff?"></textarea>
+</label>
+<label>Mode
+  <select id="mode">
+    <option value="agent" selected>Agent + MCP (streamed)</option>
+    <option value="direct">Direct RAG</option>
+  </select>
+</label>
+<label>Filter by project (optional)
+  <select id="project"><option value="">All projects</option></select>
+</label>
+<label>Top K
+  <input id="topk" type="number" value="4" min="1" max="10">
+</label>
+<button id="askBtn">Ask</button>
+<button id="ingestBtn" type="button">Rebuild index</button>
+<span id="status" class="meta"></span>
+
+<h2>Answer</h2>
+<div class="card"><div id="answer">Ask a question to get a grounded, cited answer.</div></div>
+<div id="citations"></div>
+
+<h2>History</h2>
+<ul id="history"></ul>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function loadHealth() {
+  try {
+    const h = await (await fetch('/api/health')).json();
+    $('health').textContent = `health: ok · embeddings=${h.embedding_provider} · indexed chunks=${h.documents_indexed} · mcp=${h.mcp_connected ? 'connected (' + h.mcp_tools + ' tools)' : 'not connected — start python -m app.mcp_server'}${h.gemini_configured ? '' : ' · mock mode (no GOOGLE_API_KEY)'}`;
+  } catch { $('health').textContent = 'health: unreachable'; }
+}
+async function loadProjects() {
+  const { projects } = await (await fetch('/api/projects')).json();
+  $('project').innerHTML = '<option value="">All projects</option>' + projects.map(p => `<option>${esc(p)}</option>`).join('');
+}
+async function loadHistory() {
+  const { items } = await (await fetch('/api/history?limit=20')).json();
+  $('history').innerHTML = items.map(i => `<li data-id="${i.id}">${esc(i.question)}</li>`).join('');
+}
+function render(item) {
+  $('answer').textContent = item.answer;
+  $('citations').innerHTML = (item.citations || []).map(c =>
+    `<div class="card"><div class="meta">${esc(c.source)}${c.score != null ? ' · score ' + c.score : ''}</div>${esc(c.text)}</div>`).join('');
+}
+async function askAgentStream() {
+  const params = new URLSearchParams({ q: $('q').value, top_k: +$('topk').value || 4 });
+  if ($('project').value) params.set('project', $('project').value);
+  const res = await fetch('/api/chat/stream?' + params);
+  if (!res.ok || !res.body) { $('status').textContent = 'error: ' + (await res.text()); return; }
+  $('answer').textContent = ''; $('citations').innerHTML = '';
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const parts = buf.split('\n\n'); buf = parts.pop();
+    for (const part of parts) {
+      const line = part.split('\n').find(l => l.startsWith('data:'));
+      if (!line) continue;
+      const ev = JSON.parse(line.slice(5).trim());
+      if (ev.type === 'token') $('answer').textContent += ev.text;
+      else if (ev.type === 'tool') $('status').textContent = ev.text + ' — ' + (ev.citations || []).map(c => c.source).join(', ');
+      else if (ev.type === 'status') $('status').textContent = ev.text;
+      else if (ev.type === 'error') $('status').textContent = 'error: ' + ev.text;
+      else if (ev.type === 'final') { render(ev); loadHistory(); loadHealth(); }
+    }
+  }
+}
+$('askBtn').onclick = async () => {
+  $('status').textContent = 'asking…';
+  if ($('mode').value === 'agent') { await askAgentStream(); if (!$('status').textContent.startsWith('error')) $('status').textContent = ''; return; }
+  const body = { question: $('q').value, top_k: +$('topk').value || 4, project: $('project').value || null };
+  const res = await fetch('/api/ask', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+  if (!res.ok) { $('status').textContent = 'error: ' + (await res.text()); return; }
+  render(await res.json());
+  $('status').textContent = '';
+  loadHistory(); loadHealth();
+};
+$('ingestBtn').onclick = async () => {
+  $('status').textContent = 'rebuilding index…';
+  const stats = await (await fetch('/api/ingest', { method: 'POST' })).json();
+  $('status').textContent = `indexed ${stats.chunks} chunks from ${stats.files} files (${stats.embedding_provider})`;
+  loadProjects(); loadHealth();
+};
+$('history').onclick = async e => {
+  if (e.target.dataset.id) render(await (await fetch('/api/history/' + e.target.dataset.id)).json());
+};
+loadHealth(); loadProjects(); loadHistory();
+</script>
+</body>
+</html>

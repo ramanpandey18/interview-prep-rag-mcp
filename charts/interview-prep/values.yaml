@@ -1,0 +1,27 @@
+replicaCount: 1
+
+image:
+  repository: interview-prep-rag-mcp
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+# Create out-of-band, never in values/git:
+# kubectl create secret generic interview-prep-env --from-env-file=.env
+secretName: interview-prep-env
+
+service:
+  apiPort: 8003
+  mcpPort: 8765
+
+ingress:
+  enabled: false
+  host: interview-prep.local
+  className: ""
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 1Gi
+  requests:
+    cpu: 250m
+    memory: 512Mi
