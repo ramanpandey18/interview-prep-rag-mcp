@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     # Explicit model required by langchain-google-genai; override via GEMINI_EMBED_MODEL.
+    # TODO(migrate by early 2028): gemini-embedding-001 shutdown earliest 2028-05-14;
+    # switch to gemini-embedding-2 and fully re-ingest (vectors are model-specific).
     gemini_embed_model: str = "gemini-embedding-001"
     # "auto" = Gemini if a key is set, else deterministic fake embeddings (mock/offline).
     embedding_provider: str = "auto"
