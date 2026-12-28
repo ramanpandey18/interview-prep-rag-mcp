@@ -1,11 +1,11 @@
-cd /Users/raman-wazirx/Documents/ai-projects/interview-prep-rag-mcp
+cd /Users/raman-wazirx/Documents/ai/ai-projects/interview-prep-rag-mcp
 source .venv/bin/activate
 cp .env.example .env     # add your GOOGLE_API_KEY, then re-ingest for real answers
 python -m app.ingest
 uvicorn app.main:app --reload --port 8003   # UI: http://localhost:8003 · Swagger: /docs
 
 
-cd /Users/raman-wazirx/Documents/ai-projects/interview-prep-rag-mcp
+cd /Users/raman-wazirx/Documents/ai/ai-projects/interview-prep-rag-mcp
 
 docker compose up -d --build                    # run (api :8003 + mcp :8765)
 docker compose run --rm api python -m app.ingest  # first time / corpus changed only
