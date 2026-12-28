@@ -1,4 +1,5 @@
 """FastAPI routes: ask (RAG) + chat (agent over MCP) + ingest + sources + history."""
+
 import asyncio
 import json
 from typing import Dict, List, Optional
@@ -79,7 +80,9 @@ async def ask(req: AskRequest):
 async def chat(req: AskRequest):
     """Part 3 path: LangGraph agent using MCP tools (falls back to direct RAG, mode says which)."""
     question = req.question.strip()
-    result = await runner.run_chat(question, top_k=req.top_k, source=req.source, project=req.project)
+    result = await runner.run_chat(
+        question, top_k=req.top_k, source=req.source, project=req.project
+    )
     saved = _persist(question, result)
     return ChatResponse(
         id=saved["id"],
@@ -104,27 +107,33 @@ async def chat_stream(
 
     async def gen():
         try:
-            async for event in runner.stream_chat(q.strip(), top_k=top_k, source=source, project=project):
+            async for event in runner.stream_chat(
+                q.strip(), top_k=top_k, source=source, project=project
+            ):
                 if event["type"] != "final":
                     yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
                     continue
                 result = event["result"]
                 saved = _persist(q.strip(), result)
-                yield "data: " + json.dumps(
-                    {
-                        "type": "final",
-                        "id": saved["id"],
-                        "question": saved["question"],
-                        "answer": saved["answer"],
-                        "citations": saved["citations"],
-                        "mock_mode": result.get("mock_mode", False),
-                        "mode": result.get("mode", "rag-fallback"),
-                        "agent_error": result.get("agent_error"),
-                        "created_at": saved["created_at"],
-                    },
-                    ensure_ascii=False,
-                    default=str,
-                ) + "\n\n"
+                yield (
+                    "data: "
+                    + json.dumps(
+                        {
+                            "type": "final",
+                            "id": saved["id"],
+                            "question": saved["question"],
+                            "answer": saved["answer"],
+                            "citations": saved["citations"],
+                            "mock_mode": result.get("mock_mode", False),
+                            "mode": result.get("mode", "rag-fallback"),
+                            "agent_error": result.get("agent_error"),
+                            "created_at": saved["created_at"],
+                        },
+                        ensure_ascii=False,
+                        default=str,
+                    )
+                    + "\n\n"
+                )
         except Exception as exc:
             yield f"data: {json.dumps({'type': 'error', 'text': str(exc)[:300]})}\n\n"
 
