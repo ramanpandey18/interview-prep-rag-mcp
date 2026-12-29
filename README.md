@@ -1,3 +1,9 @@
+# AI model inventory
+
+- Chat / answer generation and MCP tool-calling agent: Google Gemini `gemini-3.5-flash-lite` (configurable with `GEMINI_MODEL`).
+- Embeddings: Google Gemini `gemini-embedding-001` (configurable with `GEMINI_EMBED_MODEL`); deterministic fake embeddings are used in offline/mock mode.
+- Reranking: none configured.
+
 # Interview Prep RAG+MCP — study assistant over your own docs
 
 Ask interview questions; answers are grounded in retrieved chunks from your corpus
